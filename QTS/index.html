@@ -1,0 +1,145 @@
+<?php include 'db.php'; ?>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>To-Do List com AJAX</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <h1>To-Do List</h1>
+
+        <form id="task-form">
+            <input type="text" name="task" id="task-input" placeholder="Adicione uma nova tarefa" required>
+            <input type="date" name="due_date" id="task-date">
+            <button class="btn btn-add" type="submit">
+                <i class="fas fa-plus"></i> Adicionar
+            </button>
+        </form>
+
+        <div class="action-buttons">
+            <button class="btn btn-refresh" id="refresh-btn">
+                <i class="fas fa-sync-alt"></i> Atualizar Lista
+            </button>
+            <button class="btn btn-delete-all" id="delete-all-btn">
+                <i class="fas fa-trash-alt"></i> Apagar Todas
+            </button>
+        </div>
+
+        <ul class="task-list" id="task-list">
+            <?php include 'fetch_tasks.php'; ?>
+        </ul>
+    </div>
+
+    <script>
+        // Enviar tarefa (com ou sem data) para o servidor
+        document.getElementById('task-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const task = document.getElementById('task-input').value;
+            const dueDate = document.getElementById('task-date').value; // Captura a data
+
+            const postData = new FormData();
+            postData.append('task', task);
+            if (dueDate) postData.append('due_date', dueDate); // Envia a data, se presente
+
+            fetch('add_task.php', {
+                method: 'POST',
+                body: postData
+            })
+            .then(response => response.text())
+            .then(data => {
+                document.getElementById('task-list').innerHTML = data;
+                document.getElementById('task-input').value = '';
+                document.getElementById('task-date').value = ''; // Limpar o campo de data
+                attachDeleteEvents(); // Re-anexar eventos de exclusão
+                attachEditEvents();   // Re-anexar eventos de edição
+            });
+        });
+
+        // Atualiza a lista de tarefas
+        function fetchTasks() {
+            fetch('fetch_tasks.php')
+                .then(response => response.text())
+                .then(html => {
+                    document.getElementById('task-list').innerHTML = html;
+                    attachDeleteEvents();
+                    attachStatusEvents();
+                    attachEditEvents();
+                });
+        }
+
+        // Eventos de alteração de status (concluída ou não)
+        function attachStatusEvents() {
+            document.querySelectorAll('.checkbox-complete').forEach(checkbox => {
+                checkbox.onchange = function() {
+                    const id = this.getAttribute('data-id');
+                    const completed = this.checked ? 1 : 0;
+                    fetch('update_status.php', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                        body: `id=${id}&completed=${completed}`
+                    }).then(() => fetchTasks());
+                };
+            });
+        }
+
+        // Eventos de exclusão de tarefa
+        function attachDeleteEvents() {
+            document.querySelectorAll('.btn-delete').forEach(button => {
+                button.onclick = function() {
+                    const id = this.getAttribute('data-id');
+                    fetch('delete_task.php', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                        body: 'id=' + encodeURIComponent(id)
+                    })
+                    .then(() => fetchTasks());
+                };
+            });
+        }
+
+        // Eventos de edição de tarefa
+        function attachEditEvents() {
+            document.querySelectorAll('.btn-edit').forEach(button => {
+                button.onclick = function() {
+                    const id = this.getAttribute('data-id');
+                    const title = prompt("Editar tarefa:");
+                    if (title) {
+                        fetch('edit_task.php', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                            body: `id=${id}&title=${encodeURIComponent(title)}`
+                        })
+                        .then(() => fetchTasks());
+                    }
+                };
+            });
+        }
+
+        // Atualiza a lista de tarefas ao clicar no botão "Atualizar Lista"
+        document.getElementById('refresh-btn').addEventListener('click', fetchTasks);
+
+        // Anexar eventos de status, exclusão e edição
+        attachDeleteEvents();
+        attachEditEvents();
+        attachStatusEvents();
+        document.getElementById('delete-all-btn').addEventListener('click', function () {
+    if (confirm("Tem certeza que deseja apagar todas as tarefas?")) {
+        fetch('delete_all_tasks.php', {
+            method: 'POST'
+        })
+        .then(response => response.text())
+        .then(data => {
+            document.getElementById('task-list').innerHTML = data;
+            attachDeleteEvents();
+            attachEditEvents();
+            attachStatusEvents();
+        });
+    }
+});
+    </script>
+</body>
+</html>
